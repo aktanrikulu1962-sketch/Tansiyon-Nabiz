@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#111111" />
+<title>Kamera ile Tansiyon Tahmini (Deneysel)</title>
+<style>
+  :root{
+    --bg:#111111; --panel:#1c1c1e; --text:#f5f5f7; --muted:#b0b0b5;
+    --accent:#34c759; --danger:#ff3b30; --secondary:#2c2c2e; --border:#3a3a3c; --warn:#ffd60a;
+    --s1:#338ced; --s2:#e76624; --s3:#00a888;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); min-height:100vh;}
+  .app{width:min(680px,100vw); margin:0 auto; padding:max(14px,env(safe-area-inset-top)) 12px max(24px,env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:12px;}
+  .card{background:var(--panel); border:1px solid var(--border); border-radius:18px; padding:14px;}
+  h1{margin:4px 0 0; font-size:21px; text-align:center;}
+  h2{margin:0 0 10px; font-size:16px; color:var(--muted); font-weight:600;}
+  .banner{border:1px solid #6b5a12; background:#2a2410; color:#f3e7b0; border-radius:14px; padding:10px 12px; font-size:13px; line-height:1.5;}
+  button{border:none; border-radius:14px; padding:13px; font-size:17px; font-weight:700; cursor:pointer; touch-action:manipulation; font-family:inherit;}
+  button:disabled{opacity:.4;}
+  .primary{background:var(--accent); color:#08120a; width:100%;}
+  .stopb{background:var(--danger); color:#fff; width:100%;}
+  .ghost{background:var(--secondary); color:var(--text); border:1px solid var(--border); font-size:14px; padding:10px 8px;}
+  .steps{font-size:14px; color:var(--muted); line-height:1.55; margin:0 0 10px; padding-left:18px;}
+  .stage{display:none;}
+  .stage.on{display:block;}
+  .cam{display:flex; gap:12px; align-items:center;}
+  video{width:84px; height:84px; border-radius:50%; object-fit:cover; background:#000; border:2px solid var(--border); flex:none;}
+  .live{flex:1; min-width:0;}
+  canvas#wave{width:100%; height:84px; background:#151517; border-radius:12px; display:block;}
+  .status{font-size:14px; margin:10px 0 6px; min-height:20px;}
+  .bar{height:8px; border-radius:4px; background:var(--secondary); overflow:hidden;}
+  .bar > div{height:100%; width:0; background:var(--accent);}
+  .timer{text-align:center; font-size:40px; font-weight:800; font-variant-numeric:tabular-nums; margin:8px 0;}
+
+  .res{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px;}
+  .box{background:var(--secondary); border-radius:14px; padding:10px; text-align:center;}
+  .box .k{font-size:12px; color:var(--muted);}
+  .box .v{font-size:30px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.15; margin-top:2px;}
+  .box .v small{font-size:13px; font-weight:600; color:var(--muted);}
+  .est{font-size:13px; color:var(--muted); line-height:1.5; margin:6px 0;}
+  .alertb{margin:8px 0; padding:10px; border-radius:12px; background:#2a1d1d; border:1px solid #5a2f2f; font-size:13px; line-height:1.45;}
+  .okb{margin:8px 0; padding:10px; border-radius:12px; background:#1b2a1f; border:1px solid #2d5a3a; font-size:13px; line-height:1.45;}
+  canvas#beat{width:100%; height:70px; background:#151517; border-radius:12px; display:block; margin-top:8px;}
+  .calrow{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0;}
+  .calrow input{width:100%; font-size:24px; font-weight:800; text-align:center; padding:9px 2px; border-radius:12px; border:1px solid var(--border); background:var(--secondary); color:var(--text); font-family:inherit;}
+  .calrow label{display:block; font-size:12px; color:var(--muted); margin-bottom:3px; text-align:center;}
+  .err{color:#ff8a80; font-size:13px; min-height:16px; margin:4px 0;}
+  .kv{display:flex; justify-content:space-between; font-size:14px; padding:6px 0; border-top:1px solid var(--border);}
+  .kv span:first-child{color:var(--muted);}
+  .kv b{font-variant-numeric:tabular-nums;}
+  .meter{height:8px; border-radius:4px; background:var(--secondary); overflow:hidden; margin:4px 0 2px;}
+  .meter > div{height:100%; background:var(--s1);}
+  .item{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-top:1px solid var(--border); font-size:14px;}
+  .item .m{font-size:12px; color:var(--muted);}
+  .del{background:transparent; color:var(--muted); font-size:20px; padding:4px 10px; border:1px solid var(--border);}
+  details summary{cursor:pointer; font-size:16px; color:var(--muted); font-weight:600; list-style:none;}
+  details summary::-webkit-details-marker{display:none;}
+  details summary::before{content:"▸ ";}
+  details[open] summary::before{content:"▾ ";}
+  .note{color:var(--muted); font-size:12px; line-height:1.5; margin-top:8px;}
+  .toast{position:fixed; left:50%; bottom:max(24px,env(safe-area-inset-bottom)); transform:translateX(-50%); background:#2c2c2e; border:1px solid var(--border); padding:10px 16px; border-radius:12px; font-size:15px; opacity:0; pointer-events:none; transition:opacity .2s; max-width:90vw; text-align:center;}
+  .toast.show{opacity:1;}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Kamera ile Tahmin <span style="color:var(--warn)">(Deneysel)</span></h1>
+  <div class="banner"><b>Tıbbi ölçüm değildir.</b> Kameradan elde edilen sayılar bir <b>tahmindir</b> ve yanlış çıkabilir. Karar vermek, ilaç ayarlamak ya da rahatlamak için kullanma. Kendini kötü hissediyorsan ya da sonuç tuhafsa tansiyon aletiyle ölç.</div>
+
+  <div class="card">
+    <h2>Ölçüm</h2>
+    <div class="stage on" id="stIdle">
+      <ol class="steps">
+        <li>Arka kameranın ve flaşın üstüne işaret parmağının ucunu <b>hafifçe</b> koy (bastırma, kamera ve flaşı tamamen kapat).</li>
+        <li>30 saniye boyunca oturur durumda, elin kalp hizasında, hareket etmeden bekle.</li>
+        <li>Mümkünse tansiyon aletiyle ölçümden hemen önce ya da sonra yap. Böylece kalibrasyona ekleyebilirsin.</li>
+      </ol>
+      <button class="primary" id="startBtn">Ölçümü başlat</button>
+    </div>
+    <div class="stage" id="stRun">
+      <div class="cam"><video id="video" playsinline muted></video><div class="live"><canvas id="wave" width="300" height="84"></canvas></div></div>
+      <div class="status" id="status"></div>
+      <div class="bar"><div id="prog"></div></div>
+      <div class="timer" id="timer">30</div>
+      <button class="stopb" id="cancelBtn">İptal</button>
+    </div>
+    <div class="stage" id="stDone">
+      <div class="res">
+        <div class="box"><div class="k">Nabız</div><div class="v" id="rHr">–</div></div>
+        <div class="box"><div class="k">Sinyal kalitesi</div><div class="v" id="rQ">–</div></div>
+      </div>
+      <div class="box" id="estBox" style="margin-bottom:8px"></div>
+      <div id="estMsg"></div>
+      <canvas id="beat" width="300" height="70"></canvas>
+      <div class="est">Yukarıdaki şekil, 30 saniyedeki atışların ortalamasıdır. Düzgün tek tepeli bir şekil iyi sinyal demektir.</div>
+
+      <h2 style="margin-top:12px">Aletle ölçtüysen kalibrasyona ekle</h2>
+      <div class="calrow">
+        <div><label for="cSys">Büyük (sistolik)</label><input id="cSys" type="number" inputmode="numeric" placeholder="120"></div>
+        <div><label for="cDia">Küçük (diyastolik)</label><input id="cDia" type="number" inputmode="numeric" placeholder="80"></div>
+      </div>
+      <div class="err" id="cErr"></div>
+      <button class="primary" id="addCal">Kalibrasyona ekle</button>
+      <div style="height:8px"></div>
+      <button class="ghost" style="width:100%" id="againBtn">Yeni ölçüm</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Kalibrasyon durumu</h2>
+    <div id="calBox"></div>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary id="calSum">Kalibrasyon ölçümleri</summary>
+      <div id="calList"></div>
+      <div style="height:10px"></div>
+      <button class="ghost" id="resetBtn" style="width:100%">Kalibrasyonu ve geçmişi sıfırla</button>
+    </details>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary id="histSum">Geçmiş tahminler</summary>
+      <div id="histList"></div>
+    </details>
+  </div>
+
+  <div class="note">Veriler yalnızca bu telefonda saklanır. Bu sayfa "Tansiyon Takibi" sayfasından ayrı çalışır; aletle ölçtüğün değerleri orada da tutabilirsin.</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  /* ===================== Ayarlar ===================== */
+  const DUR = window.__DUR || 30;     // ölçüm süresi (sn)
+  const SKIP = Math.min(3, DUR / 4);  // baştaki oturma süresi (analizden atılır)
+  const FS = 30;                      // yeniden örnekleme frekansı
+  const KEY = 'tansiyonKamera.v1';
+  const FNAMES = ['Nabız','Çıkış süresi','Tepe genişliği','Alan oranı','İkinci türev','Nabız gücü'];
+
+  /* ===================== Sinyal işleme ===================== */
+  function resample(ts, vals, fs){
+    const t0 = ts[0], t1 = ts[ts.length-1], n = Math.floor((t1 - t0) * fs), out = new Float64Array(n);
+    let j = 0;
+    for (let i = 0; i < n; i++){
+      const t = t0 + i / fs;
+      while (j < ts.length - 2 && ts[j+1] < t) j++;
+      const a = ts[j], b = ts[j+1], u = (t - a) / ((b - a) || 1);
+      out[i] = vals[j] * (1 - u) + vals[j+1] * u;
+    }
+    return out;
+  }
+  function movAvg(x, w){
+    const n = x.length, pre = new Float64Array(n + 1), out = new Float64Array(n), h = w >> 1;
+    for (let i = 0; i < n; i++) pre[i+1] = pre[i] + x[i];
+    for (let i = 0; i < n; i++){ const a = Math.max(0, i - h), b = Math.min(n, i + h + 1); out[i] = (pre[b] - pre[a]) / (b - a); }
+    return out;
+  }
+  const mean = a => a.reduce((s,v) => s + v, 0) / a.length;
+  const sd = a => { const m = mean(a); return Math.sqrt(a.reduce((s,v) => s + (v-m)*(v-m), 0) / a.length); };
+  const median = a => { const s = [...a].sort((x,y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2; };
+  function corr(a, b){
+    const ma = mean(a), mb = mean(b); let n = 0, da = 0, db = 0;
+    for (let i = 0; i < a.length; i++){ n += (a[i]-ma)*(b[i]-mb); da += (a[i]-ma)**2; db += (b[i]-mb)**2; }
+    return n / Math.sqrt(da * db + 1e-12);
+  }
+
+  // otokorelasyonla yaklaşık nabız periyodu (dikrotik çentik çift sayılmasın diye)
+  function periodOf(z, fs){
+    let bl = Math.round(fs), bv = -Infinity;
+    for (let lag = Math.round(0.33 * fs); lag <= Math.round(1.6 * fs); lag++){
+      let s = 0, c = 0; for (let i = 0; i + lag < z.length; i++){ s += z[i] * z[i+lag]; c++; }
+      s /= c; if (s > bv){ bv = s; bl = lag; }
+    }
+    return bl / fs;
+  }
+  function peaksOf(s, fs, T0){
+    const minD = Math.max(Math.round(0.3 * fs), Math.round(0.6 * T0 * fs)), thr = 0.25, p = [];
+    for (let i = 1; i < s.length - 1; i++){
+      if (s[i] > thr && s[i] >= s[i-1] && s[i] > s[i+1]){
+        if (p.length && i - p[p.length-1] < minD){ if (s[i] > s[p[p.length-1]]) p[p.length-1] = i; }
+        else p.push(i);
+      }
+    }
+    return p;
+  }
+
+  // samples: {t:[sn], r:[], g:[]} -> {ok, reason, hr, f, quality, tmpl}
+  function analyze(S){
+    if (S.t.length < FS * 8) return {ok:false, reason:'Yeterli veri toplanamadı.'};
+    let best = null;
+    for (const ch of ['r','g']){
+      const x = resample(S.t, S[ch], FS);
+      const dc = movAvg(x, Math.round(FS * 1.2) | 1);
+      const hp = new Float64Array(x.length);
+      for (let i = 0; i < x.length; i++) hp[i] = -(x[i] - dc[i]);          // kan hacmi arttıkça ışık azalır: ters çevir
+      const sm = movAvg(hp, 3);
+      const a0 = Math.round(SKIP * FS), seg = sm.slice(a0), dcSeg = mean(x.slice(a0));
+      const sg = sd(seg); if (!(sg > 1e-6)) continue;
+      const z = Float64Array.from(seg, v => v / sg);
+      const pk = peaksOf(z, FS, periodOf(z, FS));
+      let score = pk.length;
+      if (!best || score > best.score) best = {ch, z, pk, score, pi: sg / dcSeg};
+    }
+    if (!best) return {ok:false, reason:'Sinyalde nabız dalgası görünmüyor. Parmağı kameraya ve flaşa daha iyi yerleştir.'};
+    const {z, pk, pi} = best;
+    if (pk.length < 12) return {ok:false, reason:'Yeterli sayıda atış yakalanamadı. Parmağı sabit tut, bastırma ve tekrar dene.'};
+    const ibi = []; for (let i = 1; i < pk.length; i++) ibi.push((pk[i] - pk[i-1]) / FS);
+    const med = median(ibi), good = ibi.filter(v => Math.abs(v - med) < 0.3 * med);
+    if (good.length < 0.7 * ibi.length) return {ok:false, reason:'Atışlar düzensiz algılandı (hareket ya da zayıf sinyal). Tekrar dene.'};
+    const T = mean(good), hr = 60 / T;
+    if (hr < 40 || hr > 180) return {ok:false, reason:'Nabız mantıksız çıktı. Tekrar dene.'};
+    const cv = sd(good) / T;
+
+    // atış başına şekil: ayak noktasından bir sonraki ayak noktasına
+    const Tf = Math.round(T * FS), L = 100, beats = [];
+    const foots = pk.map(p => { let m = p, lo = Math.max(0, p - Math.round(0.45 * Tf)); for (let i = p; i >= lo; i--) if (z[i] < z[m]) m = i; return m; });
+    for (let k = 0; k < foots.length - 1; k++){
+      const a = foots[k], b = foots[k+1], len = b - a;
+      if (len < 0.6 * Tf || len > 1.4 * Tf) continue;
+      const w = new Float64Array(L);
+      for (let i = 0; i < L; i++){ const pos = a + i / (L - 1) * len, i0 = Math.floor(pos), u = pos - i0; w[i] = z[i0] * (1 - u) + (z[Math.min(i0+1, z.length-1)]) * u; }
+      const mn = Math.min(...w), mx = Math.max(...w); if (mx - mn < 1e-6) continue;
+      beats.push(Array.from(w, v => (v - mn) / (mx - mn)));
+    }
+    if (beats.length < 8) return {ok:false, reason:'Düzgün şekilli atış sayısı az. Tekrar dene.'};
+    const avgOf = list => Array.from({length:L}, (_, i) => mean(list.map(b => b[i])));
+    let tm = avgOf(beats), keep = beats.filter(b => corr(b, tm) > 0.85);
+    if (keep.length < 8) return {ok:false, reason:'Atış şekilleri birbirine benzemiyor (zayıf sinyal). Tekrar dene.'};
+    tm = avgOf(keep); keep = keep.filter(b => corr(b, tm) > 0.9); if (keep.length < 8) keep = beats.filter(b => corr(b, tm) > 0.85);
+    tm = avgOf(keep);
+    const meanCorr = mean(keep.map(b => corr(b, tm)));
+
+    // özellikler
+    let pkI = 0; for (let i = 0; i < L; i++) if (tm[i] > tm[pkI]) pkI = i;
+    const tUp = pkI / (L - 1);
+    let first = -1, last = -1; for (let i = 0; i < L; i++) if (tm[i] >= 0.5){ if (first < 0) first = i; last = i; }
+    const pw50 = (last - first) / (L - 1);
+    const tot = tm.reduce((s,v) => s + v, 0), areaFrac = tm.slice(0, pkI + 1).reduce((s,v) => s + v, 0) / tot;
+    const sm2 = movAvg(Float64Array.from(tm), 7), d2 = new Float64Array(L);
+    for (let i = 2; i < L - 2; i++) d2[i] = sm2[i+1] - 2 * sm2[i] + sm2[i-1];
+    let ai = 2; for (let i = 2; i < Math.max(4, pkI); i++) if (d2[i] > d2[ai]) ai = i;
+    let bi = ai; for (let i = ai; i < Math.min(L - 2, ai + 25); i++) if (d2[i] < d2[bi]) bi = i;
+    const ba = d2[ai] > 1e-9 ? Math.max(-3, Math.min(0, d2[bi] / d2[ai])) : -1;
+    const f = [hr, tUp, pw50, areaFrac, ba, Math.log(Math.max(pi, 1e-5))];
+
+    // kalite: şekil benzerliği, ritim düzenliliği ve atış sayısı
+    const qShape = Math.max(0, Math.min(1, (meanCorr - 0.85) / 0.14));
+    const qRhythm = Math.max(0, Math.min(1, 1 - cv / 0.15));
+    const qCount = Math.min(1, keep.length / 20);
+    const quality = Math.round(100 * (0.5 * qShape + 0.3 * qRhythm + 0.2 * qCount));
+    return {ok:true, hr, f, quality, tmpl:tm, beats:keep.length, channel:best.ch};
+  }
+
+  /* ===================== Kalibrasyon modeli (ridge + LOO) ===================== */
+  function solve(A, b){
+    const n = b.length, M = A.map((r,i) => [...r, b[i]]);
+    for (let c = 0; c < n; c++){
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      [M[c], M[p]] = [M[p], M[c]];
+      const d = M[c][c] || 1e-12;
+      for (let r = 0; r < n; r++) if (r !== c){ const k = M[r][c] / d; for (let j = c; j <= n; j++) M[r][j] -= k * M[c][j]; }
+    }
+    return M.map((r,i) => r[n] / (r[i] || 1e-12));
+  }
+  function ridge(X, y, lam){ // X: n×p (standartlaştırılmış), y: merkezlenmiş
+    const p = X[0].length, A = Array.from({length:p}, () => new Array(p).fill(0)), b = new Array(p).fill(0);
+    X.forEach((row, i) => { for (let a = 0; a < p; a++){ b[a] += row[a] * y[i]; for (let c = 0; c < p; c++) A[a][c] += row[a] * row[c]; } });
+    for (let a = 0; a < p; a++) A[a][a] += lam;
+    return solve(A, b);
+  }
+  function fitModel(cal){
+    const n = cal.length; if (n < 3) return null;
+    const p = cal[0].f.length;
+    const mu = Array.from({length:p}, (_, j) => mean(cal.map(c => c.f[j])));
+    const sg = Array.from({length:p}, (_, j) => Math.max(sd(cal.map(c => c.f[j])), 1e-6));
+    const Z = cal.map(c => c.f.map((v, j) => (v - mu[j]) / sg[j]));
+    const ys = cal.map(c => c.sys), yd = cal.map(c => c.dia);
+    const fit = (idx, y, lam) => { const yb = mean(idx.map(i => y[i])); const w = ridge(idx.map(i => Z[i]), idx.map(i => y[i] - yb), lam); return {w, yb}; };
+    const pred = (m, z) => m.yb + m.w.reduce((s, wj, j) => s + wj * z[j], 0);
+    const lams = [0.3, 1, 3, 10, 30, 100, 1000];
+    const rmse = e => Math.sqrt(mean(e.map(v => v * v)));
+    const loo = lam => {
+      const es = [], ed = [];
+      for (let i = 0; i < n; i++){
+        const idx = [...Array(n).keys()].filter(k => k !== i);
+        es.push(pred(fit(idx, ys, lam), Z[i]) - ys[i]); ed.push(pred(fit(idx, yd, lam), Z[i]) - yd[i]);
+      }
+      return {s: rmse(es), d: rmse(ed)};
+    };
+    let bestLam = lams[0], bestL = null;
+    lams.forEach(l => { const r = loo(l); if (!bestL || r.s + r.d < bestL.s + bestL.d){ bestL = r; bestLam = l; } });
+    // karşılaştırma: kameradan bilgi kullanmayan "ortalama" tahmini
+    const bs = [], bd = [];
+    for (let i = 0; i < n; i++){ const o = [...Array(n).keys()].filter(k => k !== i); bs.push(mean(o.map(k => ys[k])) - ys[i]); bd.push(mean(o.map(k => yd[k])) - yd[i]); }
+    const all = [...Array(n).keys()];
+    return {n, mu, sg, lam: bestLam, ms: fit(all, ys, bestLam), md: fit(all, yd, bestLam),
+            loo: bestL, base: {s: rmse(bs), d: rmse(bd)}, spread: {s: sd(ys), d: sd(yd)},
+            pred: f => { const z = f.map((v, j) => Math.max(-3, Math.min(3, (v - mu[j]) / sg[j]))); return {sys: pred(fit(all, ys, bestLam), z), dia: pred(fit(all, yd, bestLam), z)}; }};
+  }
+
+  /* ===================== Depolama ===================== */
+  let store = {cal:[], hist:[]};
+  try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); store.cal = Array.isArray(s.cal) ? s.cal : []; store.hist = Array.isArray(s.hist) ? s.hist : []; } catch(e){}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch(e){ toast('Kayıt yazılamadı'); } };
+  let model = null;
+  const refit = () => { model = fitModel(store.cal); };
+
+  /* ===================== Arayüz ===================== */
+  const $ = id => document.getElementById(id);
+  let toastT; function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
+  const fmtDT = ts => new Date(ts).toLocaleString('tr-TR', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+  function stage(n){ ['stIdle','stRun','stDone'].forEach(id => $(id).classList.toggle('on', id === n)); }
+
+  let stream = null, running = false, S = null, rafId = 0, lastCT = -1, lastFinger = 0, tStart = 0, torchOn = false, lastResult = null;
+  const video = $('video'), wave = $('wave'), wctx = wave.getContext('2d');
+  const cv = document.createElement('canvas'); cv.width = 32; cv.height = 24; const cctx = cv.getContext('2d', {willReadFrequently:true});
+
+  async function start(){
+    $('startBtn').disabled = true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:30}}, audio:false});
+    } catch(e){ $('startBtn').disabled = false; toast('Kameraya erişilemedi. Safari ayarlarından izin ver.'); return; }
+    video.srcObject = stream; try { await video.play(); } catch(e){}
+    torchOn = false;
+    try { await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:true}]}); torchOn = true; } catch(e){}
+    S = {t:[], r:[], g:[]}; lastCT = -1; lastFinger = 0; tStart = 0; running = true;
+    stage('stRun'); $('startBtn').disabled = false;
+    $('status').textContent = torchOn ? 'Flaş açık. Parmağını kameranın ve flaşın üstüne yerleştir.' : 'Flaş açılamadı. Parlak bir ışığın altında, parmağını kameraya yerleştir.';
+    rafId = requestAnimationFrame(loop);
+  }
+  function stopCam(){
+    running = false; cancelAnimationFrame(rafId);
+    if (stream){ try { stream.getTracks().forEach(t => t.stop()); } catch(e){} stream = null; }
+    video.srcObject = null;
+  }
+  function loop(){
+    if (!running) return;
+    rafId = requestAnimationFrame(loop);
+    const ct = video.currentTime;
+    if (!(ct > lastCT) || video.readyState < 2) return;
+    lastCT = ct;
+    cctx.drawImage(video, 0, 0, 32, 24);
+    const d = cctx.getImageData(0, 0, 32, 24).data; let r = 0, g = 0, b = 0; const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4){ r += d[i]; g += d[i+1]; b += d[i+2]; }
+    r /= n; g /= n; b /= n;
+    const finger = r > 90 && r > 1.4 * g && r > 1.4 * b;
+    const now = performance.now();
+    if (!finger){
+      $('status').textContent = 'Parmak algılanmadı. Kamerayı ve flaşı parmağınla tamamen kapat.';
+      if (S.t.length && now - lastFinger > 1500){ S = {t:[], r:[], g:[]}; tStart = 0; }
+      draw(); return;
+    }
+    if (!S.t.length || now - lastFinger > 1500){ if (now - lastFinger > 1500){ S = {t:[], r:[], g:[]}; tStart = 0; } }
+    lastFinger = now;
+    if (!S.t.length) tStart = ct;
+    S.t.push(ct); S.r.push(r); S.g.push(g);
+    const el = ct - tStart;
+    $('status').textContent = el < SKIP ? 'Sinyal oturuyor… hareket etme.' : 'Ölçülüyor… sabit dur, nefesini normal al.';
+    $('prog').style.width = Math.min(100, el / DUR * 100) + '%';
+    $('timer').textContent = Math.max(0, Math.ceil(DUR - el));
+    draw();
+    if (el >= DUR) finish();
+  }
+  function draw(){
+    const w = wave.width, h = wave.height; wctx.clearRect(0, 0, w, h);
+    const N = Math.min(S.r.length, 150); if (N < 20) return;
+    const seg = S.r.slice(-N), m = movAvg(Float64Array.from(seg), 31), v = seg.map((x, i) => -(x - m[i]));
+    const mx = Math.max(1e-6, ...v.map(Math.abs));
+    wctx.strokeStyle = '#34c759'; wctx.lineWidth = 2; wctx.beginPath();
+    v.forEach((y, i) => { const px = i / (150 - 1) * w, py = h / 2 - (y / mx) * (h * 0.4); i ? wctx.lineTo(px, py) : wctx.moveTo(px, py); });
+    wctx.stroke();
+  }
+
+  function finish(){
+    const data = S; stopCam();
+    const res = analyze(data);
+    stage('stDone');
+    $('cErr').textContent = ''; $('cSys').value = ''; $('cDia').value = '';
+    lastResult = res.ok ? Object.assign(res, {ts: Date.now()}) : null;
+    renderResult(res);
+  }
+
+  function renderResult(res){
+    const estBox = $('estBox'), msg = $('estMsg');
+    if (!res.ok){
+      $('rHr').innerHTML = '–'; $('rQ').innerHTML = '–';
+      estBox.innerHTML = `<div class="k">Ölçüm başarısız</div><div class="est" style="margin:6px 0 0">${res.reason}</div>`;
+      msg.innerHTML = ''; $('addCal').disabled = true;
+      const c = $('beat').getContext('2d'); c.clearRect(0, 0, 300, 70);
+      return;
+    }
+    $('addCal').disabled = false;
+    $('rHr').innerHTML = Math.round(res.hr) + ' <small>/dk</small>';
+    const q = res.quality, qlab = q >= 70 ? 'iyi' : q >= 40 ? 'orta' : 'zayıf';
+    $('rQ').innerHTML = q + ' <small>' + qlab + '</small>';
+    // atış şekli
+    const c = $('beat').getContext('2d'); c.clearRect(0, 0, 300, 70); c.strokeStyle = '#338ced'; c.lineWidth = 2; c.beginPath();
+    res.tmpl.forEach((v, i) => { const x = 8 + i / 99 * 284, y = 62 - v * 54; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
+
+    if (!model){
+      const need = 3 - store.cal.length;
+      estBox.innerHTML = `<div class="k">Tansiyon tahmini</div><div class="est" style="margin:6px 0 0">Henüz tahmin yok. ${need > 0 ? 'Önce en az ' + 3 + ' kalibrasyon ölçümü gerekir (ideali 20+).' : ''}</div>`;
+      msg.innerHTML = '';
+    } else {
+      const p = model.pred(res.f), mae = Math.max(8, Math.round(1.64 * Math.max(model.loo.s, model.loo.d)));
+      const sys = Math.round(p.sys), dia = Math.round(p.dia);
+      estBox.innerHTML = `<div class="k">Tahmin (güvenilir değil)</div><div class="v">${sys}/${dia} <small>± ${mae}</small></div>`;
+      let html = '';
+      if (q < 40) html += '<div class="alertb">Sinyal kalitesi zayıf; bu tahmine hiç güvenme. Tekrar ölç.</div>';
+      if (!usefulModel(model)) html += '<div class="alertb">Kalibrasyon verinde kamera sinyali, "her zaman ortalamanı söylemekten" daha iyi bir tahmin vermiyor. Bu sayı büyük ölçüde sadece geçmiş ortalamanı yansıtıyor.</div>';
+      if (sys >= 150 || dia >= 95 || sys <= 95 || dia <= 55) html += '<div class="alertb">Tahmin alışılmışın dışında görünüyor. Bunu doğrulamak için tansiyon aletiyle ölç.</div>';
+      msg.innerHTML = html;
+    }
+    // geçmişe kaydet
+    const rec = {ts: Date.now(), hr: Math.round(res.hr), q: res.quality, f: res.f};
+    if (model){ const p = model.pred(res.f); rec.sys = Math.round(p.sys); rec.dia = Math.round(p.dia); }
+    store.hist.push(rec); store.hist = store.hist.slice(-100); save(); renderHist();
+  }
+  const usefulModel = m => m && m.loo.s < 0.9 * m.base.s;
+
+  function renderCal(){
+    const n = store.cal.length, box = $('calBox');
+    const pct = Math.min(100, Math.round(n / 20 * 100));
+    let h = `<div class="kv" style="border-top:none"><span>Kalibrasyon ölçümü</span><b>${n} / 20</b></div><div class="meter"><div style="width:${pct}%"></div></div>`;
+    if (n < 3) h += '<div class="est">En az 3 ölçüm gerekir. Kamera ölçümünden hemen sonra aletle de ölç ve değerleri girerek ekle. Farklı günlerde ve farklı hallerde (dinlenmişken, yürüyüşten sonra, sabah/akşam) eklemek modeli iyileştirir.</div>';
+    else {
+      h += `<div class="kv"><span>Tahmini hata (büyük)</span><b>± ${Math.round(model.loo.s)} mmHg</b></div>
+            <div class="kv"><span>Tahmini hata (küçük)</span><b>± ${Math.round(model.loo.d)} mmHg</b></div>
+            <div class="kv"><span>Ortalamayı söylemenin hatası (büyük)</span><b>± ${Math.round(model.base.s)} mmHg</b></div>
+            <div class="kv"><span>Kalibrasyon ölçümlerinin dağılımı</span><b>${Math.round(model.spread.s)} / ${Math.round(model.spread.d)}</b></div>`;
+      let verdict;
+      if (n < 8) verdict = '<div class="alertb">Ölçüm sayısı çok az; model henüz neredeyse sadece ortalamanı biliyor. En az 8, ideali 20 ve üzeri ölçüm ekle.</div>';
+      else if (model.spread.s < 6) verdict = '<div class="alertb">Kalibrasyon ölçümlerinin tansiyon değerleri birbirine çok yakın. Tansiyonun değişmediği durumda model değişimi öğrenemez; farklı hallerde de ölçüm ekle.</div>';
+      else if (usefulModel(model)) verdict = '<div class="okb">Model, kendi kalibrasyon ölçümlerinde ortalamayı söylemekten daha iyi sonuç veriyor. Bu bir iyi işaret ama güvenilirlik kanıtı değildir; hata payı yine de yüksek kalabilir.</div>';
+      else verdict = '<div class="alertb">Bu veride kamera sinyali henüz ortalamayı söylemekten daha iyi bir tahmin vermiyor. Daha fazla ve çeşitli ölçüm eklemek ya da ölçüm tekniğini iyileştirmek gerekebilir.</div>';
+      h += verdict;
+    }
+    box.innerHTML = h;
+    $('calSum').textContent = `Kalibrasyon ölçümleri (${n})`;
+    $('calList').innerHTML = n ? [...store.cal].reverse().map(c => `<div class="item"><div><b>${c.sys}/${c.dia}</b> · nabız ${Math.round(c.f[0])}<div class="m">${fmtDT(c.ts)} · kalite ${c.q}</div></div><button class="del" data-ts="${c.ts}" aria-label="Sil">×</button></div>`).join('') : '<div class="est">Kayıt yok.</div>';
+  }
+  function renderHist(){
+    $('histSum').textContent = `Geçmiş tahminler (${store.hist.length})`;
+    $('histList').innerHTML = store.hist.length ? [...store.hist].reverse().slice(0, 30).map(h => `<div class="item"><div>${h.sys != null ? '<b>~' + h.sys + '/' + h.dia + '</b> · ' : ''}nabız ${h.hr}<div class="m">${fmtDT(h.ts)} · kalite ${h.q}</div></div></div>`).join('') : '<div class="est">Kayıt yok.</div>';
+  }
+  $('calList').addEventListener('click', e => {
+    const b = e.target.closest('.del'); if (!b) return;
+    if (!confirm('Bu kalibrasyon ölçümü silinsin mi?')) return;
+    store.cal = store.cal.filter(c => String(c.ts) !== b.dataset.ts); save(); refit(); renderCal();
+  });
+  $('resetBtn').addEventListener('click', () => {
+    if (!confirm('Tüm kalibrasyon ve geçmiş silinsin mi?')) return;
+    store = {cal:[], hist:[]}; save(); refit(); renderCal(); renderHist();
+  });
+  $('addCal').addEventListener('click', () => {
+    if (!lastResult) return;
+    const sys = parseInt($('cSys').value, 10), dia = parseInt($('cDia').value, 10), err = m => { $('cErr').textContent = m; };
+    if (!(sys >= 60 && sys <= 260) || !(dia >= 30 && dia <= 160) || sys <= dia) return err('Değerleri kontrol et (büyük > küçük).');
+    if (lastResult.quality < 40 && !confirm('Bu ölçümün sinyal kalitesi zayıf. Yine de kalibrasyona eklensin mi? (Önerilmez)')) return;
+    err('');
+    store.cal.push({ts: lastResult.ts, sys, dia, f: lastResult.f, q: lastResult.quality});
+    lastResult = null; $('addCal').disabled = true; $('cSys').value = $('cDia').value = '';
+    save(); refit(); renderCal(); toast('Kalibrasyona eklendi');
+  });
+  $('startBtn').addEventListener('click', start);
+  $('cancelBtn').addEventListener('click', () => { stopCam(); stage('stIdle'); });
+  $('againBtn').addEventListener('click', () => stage('stIdle'));
+  document.addEventListener('visibilitychange', () => { if (document.hidden && running){ stopCam(); stage('stIdle'); toast('Ölçüm sayfa arka plana geçtiği için iptal edildi'); } });
+
+  window.__dsp = {analyze, fitModel, resample};  // test için
+  refit(); renderCal(); renderHist();
+})();
+</script>
+</body>
+</html>
