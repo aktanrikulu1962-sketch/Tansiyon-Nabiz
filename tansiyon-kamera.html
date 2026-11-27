@@ -5,8 +5,89 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="theme-color" content="#111111" />
-<title>Kamera ile Tansiyon Tahmini (Deneysel)</title>
+<title>Tansiyon ve Nabız Takibi</title>
 <style>
+  :root{
+    --bg:#111111; --panel:#1c1c1e; --text:#f5f5f7; --muted:#b0b0b5;
+    --accent:#34c759; --danger:#ff3b30; --secondary:#2c2c2e; --border:#3a3a3c; --grid:#2f2f31;
+    --s1:#338ced; --s2:#e76624; --s3:#00a888;   /* büyük, küçük, nabız (koyu zemin için doğrulanmış) */
+    --lv0:#30d158; --lv1:#30d158; --lv2:#ffd60a; --lv3:#ff9f0a; --lv4:#ff453a; --lv5:#ff2d78; --lvlow:#64d2ff;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--text); min-height:100vh;}
+  .app{width:min(680px,100vw); margin:0 auto; padding:max(14px,env(safe-area-inset-top)) 12px max(24px,env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:12px;}
+  .card{background:var(--panel); border:1px solid var(--border); border-radius:18px; padding:14px;}
+  h1{margin:4px 0 0; font-size:22px; text-align:center;}
+  h2{margin:0 0 10px; font-size:16px; color:var(--muted); font-weight:600;}
+  .printonly{display:none;}
+  button{border:none; border-radius:14px; padding:12px; font-size:16px; font-weight:700; cursor:pointer; touch-action:manipulation; font-family:inherit;}
+  button:disabled{opacity:.4;}
+  .primary{background:var(--accent); color:#08120a; width:100%; font-size:18px; margin-top:12px;}
+  .ghost{background:var(--secondary); color:var(--text); border:1px solid var(--border); font-size:14px; padding:11px 8px;}
+
+  .fields{display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;}
+  .field label{display:block; font-size:12px; color:var(--muted); margin-bottom:4px; text-align:center; min-height:30px;}
+  .field input{width:100%; font-size:28px; font-weight:800; text-align:center; padding:10px 2px; border-radius:12px; border:1px solid var(--border); background:var(--secondary); color:var(--text); font-family:inherit; font-variant-numeric:tabular-nums;}
+  input:focus{outline:2px solid #4f78a1; border-color:#4f78a1;}
+  .opts{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;}
+  .grp{display:grid; grid-template-columns:1fr 1fr; gap:6px;}
+  .grp button, .seg button{background:var(--secondary); color:var(--text); border:1px solid var(--border); font-size:14px; padding:10px 4px;}
+  .grp button.on, .seg button.on{background:#253347; border-color:#4f78a1;}
+  .when{margin-top:10px; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted);}
+  .when input{flex:1; min-width:0; font-size:15px; padding:9px 8px; border-radius:12px; border:1px solid var(--border); background:var(--secondary); color:var(--text); font-family:inherit;}
+  .err{color:#ff8a80; font-size:14px; margin-top:8px; min-height:0;}
+
+  .last{display:flex; align-items:center; justify-content:space-between; gap:10px;}
+  .big{font-size:44px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1;}
+  .big small{font-size:16px; font-weight:600; color:var(--muted); margin-left:6px;}
+  .meta{color:var(--muted); font-size:13px; margin-top:6px;}
+  .badge{display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; font-size:14px; font-weight:700; border:1.5px solid currentColor; white-space:nowrap;}
+  .note{color:var(--muted); font-size:12px; line-height:1.45; margin-top:10px;}
+  .warn{margin-top:10px; padding:10px; border-radius:12px; background:#2a1d1d; border:1px solid #5a2f2f; font-size:13px; line-height:1.45;}
+
+  table{width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums;}
+  th{font-size:12px; color:var(--muted); font-weight:600; text-align:right; padding:0 0 6px;}
+  th:first-child, td:first-child{text-align:left;}
+  td{text-align:right; padding:7px 0; border-top:1px solid var(--border);}
+  td:first-child{color:var(--muted);}
+  td b{font-weight:800;}
+  .minmax{margin-top:8px; font-size:13px; color:var(--muted);}
+
+  .seg{display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:10px;}
+  .legend{display:flex; gap:16px; font-size:13px; color:var(--text); margin:0 0 6px; flex-wrap:wrap;}
+  .legend i{display:inline-block; width:12px; height:3px; border-radius:2px; margin-right:6px; vertical-align:middle;}
+  .chart{position:relative; touch-action:pan-y;}
+  .chart svg{width:100%; height:auto; display:block; overflow:visible;}
+  .chart text{fill:var(--muted); font-size:10px; font-family:inherit;}
+  .tip{position:absolute; top:0; pointer-events:none; background:#2c2c2e; border:1px solid var(--border); border-radius:10px; padding:7px 9px; font-size:12px; line-height:1.5; white-space:nowrap; display:none; box-shadow:0 4px 14px rgba(0,0,0,.4);}
+  .tip b{font-variant-numeric:tabular-nums;}
+  .tip i{display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px;}
+  .empty{color:var(--muted); font-size:14px; text-align:center; padding:26px 0;}
+  .sub{font-size:13px; color:var(--muted); margin:14px 0 4px;}
+
+  details summary{cursor:pointer; font-size:16px; color:var(--muted); font-weight:600; list-style:none;}
+  details summary::-webkit-details-marker{display:none;}
+  details summary::before{content:"▸ "; }
+  details[open] summary::before{content:"▾ "; }
+  .item{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 0; border-top:1px solid var(--border);}
+  .item .v{font-size:18px; font-weight:800; font-variant-numeric:tabular-nums;}
+  .item .m{font-size:12px; color:var(--muted); margin-top:2px;}
+  .item .lv{font-size:12px; margin-top:2px; font-weight:700;}
+  .del{background:transparent; color:var(--muted); font-size:20px; padding:6px 10px; border:1px solid var(--border);}
+  .tools{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .toast{position:fixed; left:50%; bottom:max(24px,env(safe-area-inset-bottom)); transform:translateX(-50%); background:#2c2c2e; border:1px solid var(--border); padding:10px 16px; border-radius:12px; font-size:15px; opacity:0; pointer-events:none; transition:opacity .2s; max-width:90vw; text-align:center;}
+  .toast.show{opacity:1;}
+
+  @media print{
+    :root{--bg:#fff; --panel:#fff; --text:#111; --muted:#555; --border:#bbb; --grid:#ddd; --secondary:#fff;
+          --s1:#257de0; --s2:#f47230; --s3:#00b894;}
+    body{background:#fff; color:#111;}
+    .noprint{display:none!important;}
+    .printonly{display:block; text-align:center; color:#555; font-size:13px;}
+    .card{break-inside:avoid; box-shadow:none;}
+    .tip{display:none!important;}
+  }
+
   :root{
     --bg:#111111; --panel:#1c1c1e; --text:#f5f5f7; --muted:#b0b0b5;
     --accent:#34c759; --danger:#ff3b30; --secondary:#2c2c2e; --border:#3a3a3c; --warn:#ffd60a;
@@ -64,11 +145,84 @@
   .note{color:var(--muted); font-size:12px; line-height:1.5; margin-top:8px;}
   .toast{position:fixed; left:50%; bottom:max(24px,env(safe-area-inset-bottom)); transform:translateX(-50%); background:#2c2c2e; border:1px solid var(--border); padding:10px 16px; border-radius:12px; font-size:15px; opacity:0; pointer-events:none; transition:opacity .2s; max-width:90vw; text-align:center;}
   .toast.show{opacity:1;}
+
+
+  /* birleşik sayfa */
+  [hidden]{display:none!important;}
+  section.tab{display:flex; flex-direction:column; gap:12px;}
+  .tabs{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .tabs button{background:var(--secondary); color:var(--text); border:1px solid var(--border); font-size:15px; padding:11px 6px;}
+  .tabs button.on{background:#253347; border-color:#4f78a1;}
+  .linkrow{display:flex; gap:10px; align-items:center; font-size:13px; color:var(--muted); margin-top:10px; line-height:1.4;}
+  .linkrow input{width:22px; height:22px; flex:none;}
 </style>
 </head>
 <body>
 <div class="app">
-  <h1>Kamera ile Tahmin <span style="color:var(--warn)">(Deneysel)</span></h1>
+  <h1>Tansiyon ve Nabız Takibi</h1>
+  <div class="printonly" id="printDate"></div>
+  <div class="tabs noprint"><button id="tabBtnTrack" class="on">Kayıt defteri</button><button id="tabBtnCam">Kamera (deneysel)</button></div>
+
+  <section class="tab" id="tabTrack">
+
+  <form class="card noprint" id="form" autocomplete="off">
+    <h2>Yeni ölçüm</h2>
+    <div class="fields">
+      <div class="field"><label for="sys">Büyük<br>(sistolik)</label><input id="sys" type="number" inputmode="numeric" pattern="[0-9]*" placeholder="120"></div>
+      <div class="field"><label for="dia">Küçük<br>(diyastolik)</label><input id="dia" type="number" inputmode="numeric" pattern="[0-9]*" placeholder="80"></div>
+      <div class="field"><label for="pulse">Nabız<br>(isteğe bağlı)</label><input id="pulse" type="number" inputmode="numeric" pattern="[0-9]*" placeholder="70"></div>
+    </div>
+    <div class="opts">
+      <div class="grp" id="armGrp"><button type="button" data-arm="R">Sağ kol</button><button type="button" data-arm="L">Sol kol</button></div>
+      <div class="grp" id="slotGrp"><button type="button" data-slot="sabah">Sabah</button><button type="button" data-slot="aksam">Akşam</button></div>
+    </div>
+    <div class="when"><span>Zaman</span><input id="when" type="datetime-local"></div>
+    <label class="linkrow" id="linkRow" hidden><input type="checkbox" id="linkChk" checked><span>Son kamera ölçümünü kalibrasyona da ekle (<span id="linkInfo"></span>)</span></label>
+    <div class="err" id="err" role="alert"></div>
+    <button class="primary" type="submit">Kaydet</button>
+  </form>
+
+  <div class="card" id="lastCard"></div>
+
+  <div class="card">
+    <h2>Ortalamalar</h2>
+    <div id="avgBox"></div>
+  </div>
+
+  <div class="card">
+    <h2>Grafik</h2>
+    <div class="seg noprint" id="rangeSeg">
+      <button data-r="7">7 gün</button><button data-r="30">30 gün</button><button data-r="90">90 gün</button><button data-r="0">Tümü</button>
+    </div>
+    <div class="legend"><span><i style="background:var(--s1)"></i>Büyük tansiyon</span><span><i style="background:var(--s2)"></i>Küçük tansiyon</span></div>
+    <div class="chart" id="chartBP"></div>
+    <div class="sub">Nabız</div>
+    <div class="chart" id="chartPulse"></div>
+  </div>
+
+  <div class="card">
+    <details id="listBox">
+      <summary id="listSum">Tüm kayıtlar</summary>
+      <div id="list"></div>
+    </details>
+  </div>
+
+  <div class="card noprint">
+    <h2>Kayıt defteri: dışa aktar / yedekle</h2>
+    <div class="tools">
+      <button class="ghost" id="csvBtn">Excel için CSV</button>
+      <button class="ghost" id="printBtn">Yazdır / PDF</button>
+      <button class="ghost" id="jsonBtn">Yedek al</button>
+      <button class="ghost" id="importBtn">Yedekten yükle</button>
+    </div>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <div class="note">Kayıtlar yalnızca bu telefonun tarayıcısında saklanır, hiçbir yere gönderilmez. Safari verilerini ya da geçmişini silersen kayıtlar da silinir; bu yüzden ara sıra "Yedek al" ile dosyayı kaydetmeni öneririm.</div>
+  </div>
+
+  <div class="note" style="text-align:center">Bu uygulama ölçüm yapmaz, yalnızca kendi tansiyon aletinle ölçtüğün değerleri kaydeder. Değerlendirmeler bilgilendirme amaçlıdır, tıbbi teşhis değildir.</div>
+  </section>
+
+  <section class="tab noprint" id="tabCam" hidden>
   <div class="banner"><b>Tıbbi ölçüm değildir.</b> Kameradan elde edilen sayılar bir <b>tahmindir</b> ve yanlış çıkabilir. Karar vermek, ilaç ayarlamak ya da rahatlamak için kullanma. Kendini kötü hissediyorsan ya da sonuç tuhafsa tansiyon aletiyle ölç.</div>
 
   <div class="card">
@@ -104,6 +258,7 @@
         <div><label for="cDia">Küçük (diyastolik)</label><input id="cDia" type="number" inputmode="numeric" placeholder="80"></div>
       </div>
       <div class="err" id="cErr"></div>
+      <label class="linkrow"><input type="checkbox" id="logChk" checked><span>Kayıt defterine de ekle</span></label>
       <button class="primary" id="addCal">Kalibrasyona ekle</button>
       <div style="height:8px"></div>
       <button class="ghost" style="width:100%" id="againBtn">Yeni ölçüm</button>
@@ -131,10 +286,271 @@
     </details>
   </div>
 
-  <div class="note">Veriler yalnızca bu telefonda saklanır. Bu sayfa "Tansiyon Takibi" sayfasından ayrı çalışır; aletle ölçtüğün değerleri orada da tutabilirsin.</div>
+  <div class="card">
+    <h2>Kalibrasyon yedeği</h2>
+    <div class="calrow" style="margin:0">
+      <button class="ghost" id="bkBtn">Yedek al</button>
+      <button class="ghost" id="rsBtn">Yedekten yükle</button>
+    </div>
+    <input type="file" id="rsFile" accept=".json,application/json" hidden>
+    <div class="note">Yedek dosyası kalibrasyon ve geçmişi içerir. Safari verileri silinirse ya da Ana Ekran sürümüne geçersen yedekten geri yükleyebilirsin. Yükleme mevcut kayıtların üzerine yazmaz, yeni olanları ekler.</div>
+  </div>
+
+  <div class="note">Veriler yalnızca bu telefonda saklanır.</div>
+  </section>
 </div>
 <div class="toast" id="toast"></div>
 
+<script>
+(() => {
+  const KEY = 'tansiyonKayit.v1', PKEY = 'tansiyonTercih.v1';
+  const $ = id => document.getElementById(id);
+  let recs = [];
+  const prefs = {arm:'L', range:30};
+  try { Object.assign(prefs, JSON.parse(localStorage.getItem(PKEY) || '{}')); } catch(e){}
+  let slot = null, whenTouched = false;
+
+  /* ---------- Depolama ---------- */
+  const valid = r => r && typeof r.ts === 'number' && typeof r.sys === 'number' && typeof r.dia === 'number';
+  try { const a = JSON.parse(localStorage.getItem(KEY) || '[]'); recs = Array.isArray(a) ? a.filter(valid) : []; } catch(e){ recs = []; }
+  recs.sort((a,b) => a.ts - b.ts);
+  function persist(){
+    try { localStorage.setItem(KEY, JSON.stringify(recs)); return true; }
+    catch(e){ toast('Kayıt cihaza yazılamadı. Gizli sekmede olabilirsin.'); return false; }
+  }
+  function savePrefs(){ try { localStorage.setItem(PKEY, JSON.stringify(prefs)); } catch(e){} }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
+
+  /* ---------- Yardımcılar ---------- */
+  const pad = n => String(n).padStart(2,'0');
+  const toLocalInput = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const fmtDT = ts => new Date(ts).toLocaleString('tr-TR', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+  const fmtFull = ts => new Date(ts).toLocaleString('tr-TR', {day:'numeric', month:'long', year:'numeric', hour:'2-digit', minute:'2-digit'});
+  const fmtD = ts => new Date(ts).toLocaleDateString('tr-TR', {day:'numeric', month:'short'});
+  const avg = (list, key) => { const v = list.filter(r => r[key] != null).map(r => r[key]); return v.length ? Math.round(v.reduce((a,b)=>a+b,0) / v.length) : null; };
+  const dash = v => v == null ? '—' : v;
+  let toastT;
+  function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
+
+  /* ---------- Değerlendirme (ESC/ESH 2018 klinik ölçüm aralıkları) ---------- */
+  function cat(sys, dia){
+    if (sys < 90 || dia < 60) return {lv:-1, label:'Düşük', icon:'▼', color:'var(--lvlow)'};
+    let lv = 0;
+    if (sys >= 180 || dia >= 110) lv = 5;
+    else if (sys >= 160 || dia >= 100) lv = 4;
+    else if (sys >= 140 || dia >= 90) lv = 3;
+    else if (sys >= 130 || dia >= 85) lv = 2;
+    else if (sys >= 120 || dia >= 80) lv = 1;
+    const names = ['Optimal','Normal','Yüksek normal','Yüksek (1. derece)','Yüksek (2. derece)','Yüksek (3. derece)'];
+    const icons = ['✓','✓','!','▲','▲','▲'];
+    return {lv, label:names[lv], icon:icons[lv], color:`var(--lv${lv})`};
+  }
+  const badge = c => `<span class="badge" style="color:${c.color}"><span aria-hidden="true">${c.icon}</span>${c.label}</span>`;
+
+  /* ---------- Form ---------- */
+  function setGroup(sel, attr, val){ document.querySelectorAll(sel + ' button').forEach(b => b.classList.toggle('on', b.dataset[attr] === val)); }
+  function autoSlot(){ if (!whenTouched) { const d = new Date($('when').value || Date.now()); slot = d.getHours() < 15 ? 'sabah' : 'aksam'; setGroup('#slotGrp', 'slot', slot); } }
+  function resetWhen(){ $('when').value = toLocalInput(new Date()); whenTouched = false; autoSlot(); }
+  $('armGrp').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.arm = b.dataset.arm; savePrefs(); setGroup('#armGrp', 'arm', prefs.arm); });
+  $('slotGrp').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; slot = b.dataset.slot; whenTouched = true; setGroup('#slotGrp', 'slot', slot); });
+  $('when').addEventListener('change', () => { whenTouched = false; autoSlot(); whenTouched = false; });
+
+  $('form').addEventListener('submit', e => {
+    e.preventDefault();
+    const sys = parseInt($('sys').value, 10), dia = parseInt($('dia').value, 10);
+    const pulse = $('pulse').value === '' ? null : parseInt($('pulse').value, 10);
+    const ts = new Date($('when').value).getTime();
+    const err = m => { $('err').textContent = m; };
+    if (!(sys >= 60 && sys <= 260)) return err('Büyük tansiyon 60–260 arasında olmalı.');
+    if (!(dia >= 30 && dia <= 160)) return err('Küçük tansiyon 30–160 arasında olmalı.');
+    if (sys <= dia) return err('Büyük tansiyon küçüğünden yüksek olmalı. Değerleri kontrol et.');
+    if (pulse != null && !(pulse >= 30 && pulse <= 220)) return err('Nabız 30–220 arasında olmalı.');
+    if (!ts || ts > Date.now() + 5*60000) return err('Zaman geçersiz ya da gelecekte.');
+    err('');
+    recs.push({id: Date.now().toString(36) + Math.random().toString(36).slice(2,6), ts, sys, dia, pulse, arm: prefs.arm, slot: slot || 'sabah'});
+    recs.sort((a,b) => a.ts - b.ts);
+    if (!persist()) { recs = recs.filter(r => r.ts !== ts || r.sys !== sys); return; }
+    ['sys','dia','pulse'].forEach(id => $(id).value = '');
+    resetWhen();
+    render();
+    let linked = false;
+    if (!$('linkRow').hidden && $('linkChk').checked && window.__cam) linked = window.__cam.addCalFrom(sys, dia);
+    refreshLink();
+    toast(linked ? 'Kaydedildi, kalibrasyona da eklendi' : 'Kaydedildi');
+    $('sys').focus();
+  });
+
+  /* ---------- Son ölçüm ---------- */
+  function renderLast(){
+    const box = $('lastCard');
+    if (!recs.length){ box.innerHTML = '<h2>Son ölçüm</h2><div class="empty">Henüz ölçüm yok. Yukarıdan ilk ölçümünü ekleyebilirsin.</div>'; return; }
+    const r = recs[recs.length - 1], c = cat(r.sys, r.dia);
+    let extra = '';
+    if (c.lv === 5) extra = '<div class="warn">Çok yüksek bir değer. Birkaç dakika dinlenip tekrar ölç. Düşmezse ya da göğüs ağrısı, nefes darlığı, şiddetli baş ağrısı, görme veya konuşma bozukluğu gibi şikâyetin varsa 112\'yi ara, aksi halde kısa sürede doktoruna başvur.</div>';
+    else if (c.lv === 4) extra = '<div class="warn">Yüksek bir değer. Dinlenip tekrar ölç; yüksek kalmaya devam ederse doktoruna haber ver.</div>';
+    else if (c.lv === -1) extra = '<div class="warn">Düşük değer. Baş dönmesi, halsizlik ya da bayılma hissin varsa doktoruna danış.</div>';
+    box.innerHTML = `<h2>Son ölçüm</h2>
+      <div class="last"><div><div class="big">${r.sys}/${r.dia}<small>mmHg</small></div>
+      <div class="meta">${r.pulse != null ? 'Nabız ' + r.pulse + ' · ' : ''}${fmtFull(r.ts)} · ${r.slot === 'sabah' ? 'Sabah' : 'Akşam'} · ${r.arm === 'R' ? 'Sağ' : 'Sol'} kol</div></div>${badge(c)}</div>${extra}`;
+  }
+
+  /* ---------- Ortalamalar ---------- */
+  function renderAvg(){
+    const now = Date.now();
+    const inDays = d => recs.filter(r => r.ts >= now - d*864e5);
+    const l7 = inDays(7), l30 = inDays(30);
+    const row = (name, l) => `<tr><td>${name}</td><td><b>${dash(avg(l,'sys'))}</b></td><td><b>${dash(avg(l,'dia'))}</b></td><td>${dash(avg(l,'pulse'))}</td><td>${l.length}</td></tr>`;
+    let mm = '';
+    if (l30.length){
+      const hi = l30.reduce((a,b) => b.sys > a.sys ? b : a), lo = l30.reduce((a,b) => b.sys < a.sys ? b : a);
+      mm = `<div class="minmax">30 günde en yüksek <b>${hi.sys}/${hi.dia}</b> (${fmtD(hi.ts)}), en düşük <b>${lo.sys}/${lo.dia}</b> (${fmtD(lo.ts)}).</div>`;
+    }
+    $('avgBox').innerHTML = recs.length ? `<table><thead><tr><th></th><th>Büyük</th><th>Küçük</th><th>Nabız</th><th>Ölçüm</th></tr></thead><tbody>
+      ${row('Son 7 gün', l7)}${row('Son 30 gün', l30)}${row('Sabah (30 g)', l30.filter(r => r.slot === 'sabah'))}${row('Akşam (30 g)', l30.filter(r => r.slot === 'aksam'))}
+      </tbody></table>${mm}` : '<div class="empty">Ölçüm eklenince ortalamalar burada görünür.</div>';
+  }
+
+  /* ---------- Grafik ---------- */
+  function lineChart(host, rows, defs, o = {}){
+    host.innerHTML = '';
+    rows = rows.filter(r => defs.some(d => r[d.key] != null));
+    if (!rows.length){ host.innerHTML = '<div class="empty">Bu aralıkta kayıt yok.</div>'; return; }
+    const W = 340, H = o.h || 190, ml = 30, mr = 48, mt = 10, mb = 22;
+    let tmin = rows[0].ts, tmax = rows[rows.length-1].ts;
+    if (tmax - tmin < 864e5){ const m = (tmin + tmax) / 2; tmin = m - 432e5; tmax = m + 432e5; }
+    const vals = rows.flatMap(r => defs.map(d => r[d.key]).filter(v => v != null));
+    let lo = Math.floor((Math.min(...vals) - 8) / 10) * 10, hi = Math.ceil((Math.max(...vals) + 8) / 10) * 10;
+    const step = (hi - lo) > 80 ? 20 : 10;
+    lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    const x = t => ml + (t - tmin) / (tmax - tmin) * (W - ml - mr);
+    const y = v => mt + (1 - (v - lo) / (hi - lo)) * (H - mt - mb);
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.label || 'Grafik'}">`;
+    for (let v = lo; v <= hi; v += step) s += `<line x1="${ml}" x2="${W-mr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${ml-5}" y="${y(v)+3}" text-anchor="end">${v}</text>`;
+    (o.refs || []).forEach(rf => { if (rf.v > lo && rf.v < hi) s += `<line x1="${ml}" x2="${W-mr}" y1="${y(rf.v)}" y2="${y(rf.v)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="4 4" opacity=".7"/><text x="${W-mr+4}" y="${y(rf.v)+3}">${rf.text}</text>`; });
+    let last = '';
+    for (let i = 0; i < 4; i++){
+      const t = tmin + i * (tmax - tmin) / 3, lab = fmtD(t);
+      if (lab === last) continue; last = lab;
+      s += `<text x="${x(t)}" y="${H-6}" text-anchor="middle">${lab}</text>`;
+    }
+    const showMarks = rows.length <= 60;
+    defs.forEach(d => {
+      const pts = rows.filter(r => r[d.key] != null);
+      if (!pts.length) return;
+      s += `<path d="${pts.map((r,i) => (i ? 'L' : 'M') + x(r.ts).toFixed(1) + ' ' + y(r[d.key]).toFixed(1)).join(' ')}" fill="none" stroke="${d.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (showMarks) pts.forEach(r => { s += `<circle cx="${x(r.ts).toFixed(1)}" cy="${y(r[d.key]).toFixed(1)}" r="4" fill="${d.color}" stroke="var(--panel)" stroke-width="2"/>`; });
+      const lp = pts[pts.length-1];
+      s += `<text x="${x(lp.ts)+9}" y="${y(lp[d.key])+3}">${d.short}</text>`;
+    });
+    s += `<line id="xh" x1="0" x2="0" y1="${mt}" y2="${H-mb}" stroke="var(--muted)" stroke-width="1" style="display:none"/>`;
+    defs.forEach((d,i) => { s += `<circle class="hov" data-i="${i}" r="5.5" fill="${d.color}" stroke="var(--panel)" stroke-width="2" style="display:none"/>`; });
+    s += '</svg><div class="tip"></div>';
+    host.innerHTML = s;
+
+    const svg = host.querySelector('svg'), tip = host.querySelector('.tip'), xh = host.querySelector('#xh'), hovs = [...host.querySelectorAll('.hov')];
+    function hide(){ tip.style.display = 'none'; xh.style.display = 'none'; hovs.forEach(h => h.style.display = 'none'); }
+    function move(ev){
+      const rect = svg.getBoundingClientRect(), vx = (ev.clientX - rect.left) / rect.width * W;
+      let best = rows[0], bd = Infinity;
+      rows.forEach(r => { const dd = Math.abs(x(r.ts) - vx); if (dd < bd) { bd = dd; best = r; } });
+      xh.setAttribute('x1', x(best.ts)); xh.setAttribute('x2', x(best.ts)); xh.style.display = '';
+      hovs.forEach((h,i) => { const v = best[defs[i].key]; if (v == null) { h.style.display = 'none'; return; } h.setAttribute('cx', x(best.ts)); h.setAttribute('cy', y(v)); h.style.display = ''; });
+      tip.innerHTML = `<div>${fmtDT(best.ts)}</div>` + defs.map(d => best[d.key] != null ? `<div><i style="background:${d.color}"></i>${d.name}: <b>${best[d.key]}</b></div>` : '').join('');
+      tip.style.display = 'block';
+      const hr = host.getBoundingClientRect(), px = x(best.ts) / W * rect.width;
+      tip.style.left = Math.min(Math.max(px - tip.offsetWidth / 2, 0), hr.width - tip.offsetWidth) + 'px';
+    }
+    svg.addEventListener('pointermove', move);
+    svg.addEventListener('pointerdown', move);
+    svg.addEventListener('pointerleave', hide);
+  }
+
+  function renderCharts(){
+    const rows = prefs.range ? recs.filter(r => r.ts >= Date.now() - prefs.range * 864e5) : recs;
+    lineChart($('chartBP'), rows, [
+      {key:'sys', name:'Büyük', short:'Büyük', color:'var(--s1)'},
+      {key:'dia', name:'Küçük', short:'Küçük', color:'var(--s2)'}
+    ], {refs:[{v:140, text:'140'}, {v:90, text:'90'}], label:'Büyük ve küçük tansiyon grafiği'});
+    lineChart($('chartPulse'), rows, [{key:'pulse', name:'Nabız', short:'Nabız', color:'var(--s3)'}], {h:130, label:'Nabız grafiği'});
+    document.querySelectorAll('#rangeSeg button').forEach(b => b.classList.toggle('on', Number(b.dataset.r) === prefs.range));
+  }
+  $('rangeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; prefs.range = Number(b.dataset.r); savePrefs(); renderCharts(); });
+
+  /* ---------- Liste ---------- */
+  function renderList(){
+    $('listSum').textContent = `Tüm kayıtlar (${recs.length})`;
+    $('list').innerHTML = recs.length ? [...recs].reverse().map(r => {
+      const c = cat(r.sys, r.dia);
+      return `<div class="item"><div><div class="v">${r.sys}/${r.dia}${r.pulse != null ? ' · ' + r.pulse : ''}</div>
+        <div class="m">${fmtDT(r.ts)} · ${r.slot === 'sabah' ? 'Sabah' : 'Akşam'} · ${r.arm === 'R' ? 'Sağ' : 'Sol'} kol</div>
+        <div class="lv" style="color:${c.color}"><span aria-hidden="true">${c.icon}</span> ${c.label}</div></div>
+        <button class="del noprint" data-id="${r.id}" aria-label="Kaydı sil">×</button></div>`;
+    }).join('') : '<div class="empty">Kayıt yok.</div>';
+  }
+  $('list').addEventListener('click', e => {
+    const b = e.target.closest('.del'); if (!b) return;
+    const r = recs.find(x => x.id === b.dataset.id); if (!r) return;
+    if (!confirm(`${fmtDT(r.ts)} tarihli ${r.sys}/${r.dia} kaydı silinsin mi?`)) return;
+    recs = recs.filter(x => x.id !== r.id); persist(); render(); toast('Silindi');
+  });
+
+  /* ---------- Dışa aktar ---------- */
+  function download(name, text, type){
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], {type}));
+    a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  const today = () => toLocalInput(new Date()).slice(0,10);
+  $('csvBtn').addEventListener('click', () => {
+    if (!recs.length) return toast('Dışa aktarılacak kayıt yok');
+    const lines = ['Tarih;Saat;Büyük;Küçük;Nabız;Kol;Vakit;Değerlendirme'];
+    recs.forEach(r => { const d = new Date(r.ts);
+      lines.push([d.toLocaleDateString('tr-TR'), pad(d.getHours()) + ':' + pad(d.getMinutes()), r.sys, r.dia, r.pulse ?? '', r.arm === 'R' ? 'Sağ' : 'Sol', r.slot === 'sabah' ? 'Sabah' : 'Akşam', cat(r.sys, r.dia).label].join(';')); });
+    download(`tansiyon-${today()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+  });
+  $('jsonBtn').addEventListener('click', () => {
+    if (!recs.length) return toast('Yedeklenecek kayıt yok');
+    download(`tansiyon-yedek-${today()}.json`, JSON.stringify({v:1, kayitlar:recs}), 'application/json');
+  });
+  $('importBtn').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      const incoming = (Array.isArray(data) ? data : data.kayitlar || []).filter(valid);
+      const have = new Set(recs.map(r => r.id));
+      const fresh = incoming.filter(r => r.id && !have.has(r.id));
+      if (!fresh.length) return toast('Yeni kayıt bulunamadı');
+      if (!confirm(`${fresh.length} yeni kayıt eklenecek. Devam edilsin mi?`)) return;
+      recs = recs.concat(fresh).sort((a,b) => a.ts - b.ts); persist(); render(); toast(`${fresh.length} kayıt eklendi`);
+    } catch(err){ toast('Dosya okunamadı'); }
+  });
+  $('printBtn').addEventListener('click', () => window.print());
+  window.addEventListener('beforeprint', () => { $('listBox').open = true; $('printDate').textContent = 'Rapor tarihi: ' + fmtFull(Date.now()); });
+
+  /* ---------- Kamera sekmesiyle bağlantı ---------- */
+  function refreshLink(){
+    const p = window.__cam && window.__cam.pending();
+    const ok = p && Date.now() - p.ts < 10 * 60000 && p.quality >= 40;
+    $('linkRow').hidden = !ok;
+    if (ok) $('linkInfo').textContent = `nabız ${Math.round(p.hr)}, ${Math.max(0, Math.round((Date.now() - p.ts) / 60000))} dk önce`;
+  }
+  setInterval(refreshLink, 3000);
+  window.addEventListener('tab-degisti', refreshLink);
+  window.__trk = {addRecord(sys, dia, pulse, ts){
+    recs.push({id: Date.now().toString(36) + Math.random().toString(36).slice(2,6), ts, sys, dia, pulse, arm: prefs.arm, slot: new Date(ts).getHours() < 15 ? 'sabah' : 'aksam'});
+    recs.sort((a,b) => a.ts - b.ts); persist(); render();
+  }};
+
+  /* ---------- Başlat ---------- */
+  function render(){ renderLast(); renderAvg(); renderCharts(); renderList(); }
+  setGroup('#armGrp', 'arm', prefs.arm);
+  resetWhen();
+  render();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('sys').value && !$('dia').value) { resetWhen(); render(); } });
+})();
+</script>
 <script>
 (() => {
   /* ===================== Ayarlar ===================== */
@@ -459,23 +875,76 @@
     if (!confirm('Tüm kalibrasyon ve geçmiş silinsin mi?')) return;
     store = {cal:[], hist:[]}; save(); refit(); renderCal(); renderHist();
   });
+  function addCalibration(sys, dia, fromTracker){
+    if (!lastResult) return false;
+    if (lastResult.quality < 40 && !fromTracker && !confirm('Bu ölçümün sinyal kalitesi zayıf. Yine de kalibrasyona eklensin mi? (Önerilmez)')) return false;
+    store.cal.push({ts: lastResult.ts, sys, dia, f: lastResult.f, q: lastResult.quality});
+    lastResult = null; $('addCal').disabled = true; $('cSys').value = $('cDia').value = '';
+    save(); refit(); renderCal(); return true;
+  }
   $('addCal').addEventListener('click', () => {
     if (!lastResult) return;
     const sys = parseInt($('cSys').value, 10), dia = parseInt($('cDia').value, 10), err = m => { $('cErr').textContent = m; };
     if (!(sys >= 60 && sys <= 260) || !(dia >= 30 && dia <= 160) || sys <= dia) return err('Değerleri kontrol et (büyük > küçük).');
-    if (lastResult.quality < 40 && !confirm('Bu ölçümün sinyal kalitesi zayıf. Yine de kalibrasyona eklensin mi? (Önerilmez)')) return;
     err('');
-    store.cal.push({ts: lastResult.ts, sys, dia, f: lastResult.f, q: lastResult.quality});
-    lastResult = null; $('addCal').disabled = true; $('cSys').value = $('cDia').value = '';
-    save(); refit(); renderCal(); toast('Kalibrasyona eklendi');
+    if (!addCalibration(sys, dia, false)) return;
+    let msg = 'Kalibrasyona eklendi';
+    if ($('logChk').checked && window.__trk){ window.__trk.addRecord(sys, dia, null, Date.now()); msg += ' ve kayıt defterine işlendi'; }
+    toast(msg);
   });
+  window.__cam = {pending: () => lastResult, addCalFrom: (sys, dia) => addCalibration(sys, dia, true), abort: () => { if (running){ stopCam(); stage('stIdle'); } }};
   $('startBtn').addEventListener('click', start);
   $('cancelBtn').addEventListener('click', () => { stopCam(); stage('stIdle'); });
   $('againBtn').addEventListener('click', () => stage('stIdle'));
   document.addEventListener('visibilitychange', () => { if (document.hidden && running){ stopCam(); stage('stIdle'); toast('Ölçüm sayfa arka plana geçtiği için iptal edildi'); } });
 
+  /* ---- yedek ---- */
+  const okCal = c => c && typeof c.ts === 'number' && typeof c.sys === 'number' && typeof c.dia === 'number' && Array.isArray(c.f) && c.f.length === 6 && c.f.every(v => typeof v === 'number' && isFinite(v));
+  const okHist = h => h && typeof h.ts === 'number' && typeof h.hr === 'number';
+  $('bkBtn').addEventListener('click', () => {
+    if (!store.cal.length && !store.hist.length) return toast('Yedeklenecek kayıt yok');
+    const a = document.createElement('a'), d = new Date(), pad = n => String(n).padStart(2, '0');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({v:1, tip:'tansiyon-kamera', cal:store.cal, hist:store.hist})], {type:'application/json'}));
+    a.download = `tansiyon-kamera-yedek-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.json`;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  });
+  $('rsBtn').addEventListener('click', () => $('rsFile').click());
+  $('rsFile').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      const haveC = new Set(store.cal.map(c => c.ts)), haveH = new Set(store.hist.map(h => h.ts));
+      const newC = (data.cal || []).filter(okCal).filter(c => !haveC.has(c.ts));
+      const newH = (data.hist || []).filter(okHist).filter(h => !haveH.has(h.ts));
+      if (!newC.length && !newH.length) return toast('Yeni kayıt bulunamadı');
+      if (!confirm(`${newC.length} kalibrasyon ölçümü ve ${newH.length} geçmiş kaydı eklenecek. Devam edilsin mi?`)) return;
+      store.cal = store.cal.concat(newC).sort((a, b) => a.ts - b.ts);
+      store.hist = store.hist.concat(newH).sort((a, b) => a.ts - b.ts).slice(-100);
+      save(); refit(); renderCal(); renderHist(); toast('Yedek yüklendi');
+    } catch(err){ toast('Dosya okunamadı'); }
+  });
+
   window.__dsp = {analyze, fitModel, resample};  // test için
   refit(); renderCal(); renderHist();
+})();
+</script>
+<script>
+
+(() => {
+  const SK = 'tansiyonSekme.v1';
+  const btns = {track: document.getElementById('tabBtnTrack'), cam: document.getElementById('tabBtnCam')};
+  const secs = {track: document.getElementById('tabTrack'), cam: document.getElementById('tabCam')};
+  function show(name, first){
+    if (name !== 'cam' && window.__cam) window.__cam.abort();
+    Object.keys(secs).forEach(k => { secs[k].hidden = k !== name; btns[k].classList.toggle('on', k === name); });
+    try { localStorage.setItem(SK, name); } catch(e){}
+    if (!first) window.dispatchEvent(new Event('tab-degisti'));
+    window.scrollTo(0, 0);
+  }
+  btns.track.addEventListener('click', () => show('track'));
+  btns.cam.addEventListener('click', () => show('cam'));
+  let last = 'track'; try { last = localStorage.getItem(SK) || 'track'; } catch(e){}
+  show(last === 'cam' ? 'cam' : 'track', true);
 })();
 </script>
 </body>
